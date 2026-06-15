@@ -1,0 +1,187 @@
+---
+title: ""
+---
+
+# Estimators: What's the Average?
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+#install.packages("lubridate")
+#install.packages("DT")
+
+library(readr)
+library(DT)
+library(dplyr)
+library(lubridate)
+library(ggplot2)
+
+earthquake_data <- read_csv("data/earthquakes_4.5_stats200.csv")
+
+# clean csv into a data frame of 
+# year | month | # of earthquakes
+earthquake_data <- earthquake_data |>
+  mutate(month = month(ymd_hms(time)),
+         year  = year(ymd_hms(time)))
+
+month_counts <- earthquake_data |>
+  group_by(year, month) |>
+  summarise(quake_count = n(), .groups = "drop")
+```
+
+In the second chapter, we aim to answer the following question:\
+
+*What's the average number of earthquakes that occur per month on the West Coast?*
+
+The key to remember here is that $\lambda$ represents the true average count of events that occur within the given interval. Thus the question can be rewritten as:\
+
+*What is the value of* $\lambda$?
+
+To answer this question, we will employ first the Frequentist approach (Maximum Likelihood Estimators), and then the Bayesian approach (Posterior Mean).
+
+## Frequentist Estimation: Maximum Likelihood Estimators (MLE)
+
+Let's start by calculating a frequentist estimator (MLE) for $\lambda$. In Frequentist-Land, we believe that there is a true value for $\lambda$, and that is what our estimator endeavors to approximate. Let $X_i$ be our random variable for number of earthquakes in a month.
+
+We model the number of earthquakes in a month as:
+
+$$X_i \sim \text{Poisson}(\lambda)$$
+
+with PMF:
+
+$$f_{X_i}(x) = \frac{\lambda^x e^{-\lambda}}{x!}, \quad x = 0, 1, 2, \ldots$$
+
+The likelihood function is:
+
+$$L(\lambda) = \prod_{i=1}^{n} \frac{\lambda^{x_i} e^{-\lambda}}{x_i!} = \frac{\lambda^{\sum{x_i}} e^{-n\lambda}}{\prod_{i=1}^{n}x_i!}$$
+
+Taking the log-likelihood:
+
+$$\ell(\lambda) = \sum_{i=1}^{n} x_i \log(\lambda) - \lambda n - \log(x_i!)$$
+
+Setting the derivative to zero:
+
+$$\ell'(\lambda) = \frac{\sum x_i}{\lambda} - n = 0$$
+
+$$\Rightarrow \hat{\lambda}_{\text{MLE}} = \frac{\sum x_i}{n} = \bar{X}$$
+
+The below graph plots a Poisson($\bar{X}$) distribution over the histogram of the data. Note in the graph below that the distribution line seems like it is too far too the right—good observation. That's because there are a couple outlier values included in the dataset but cut-off in the graph to make it more readable.
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+lambda_MLE <- mean(month_counts$quake_count)
+
+k <- 0:(max(month_counts$quake_count) + 4)
+poisson_df <- data.frame(k = k, pmf = dpois(k, lambda_MLE))
+
+ggplot() +
+  geom_histogram(data = month_counts, aes(x = quake_count, y = after_stat(density)),
+                 binwidth = 1, fill = "red", alpha = 0.6, color = "white") +
+  geom_line(data = poisson_df, aes(x = k, y = pmf, color = sprintf("Poisson fit (λ = %.2f)", lambda_MLE)), linewidth = 1) +
+  scale_color_manual(values = c("black")) +
+  labs(title = "Earthquakes per Month vs. Frequentist Poisson Fit",
+       x = "Number of Earthquakes", y = "Probability / Density", color = "") +
+  scale_x_continuous(limits=c(1,20), breaks = seq(1,20, by = 1)) +
+  theme_minimal()
+
+```
+
+## Bayesian Estimation: Posterior Distributions and Posterior Means
+
+Let's now move to calculating a Bayesian estimator. In Bayesian-Land, our parameter $\lambda$ isn't actually one true value, but rather a distribution of likely values. Our goal is to approximate that distribution—then we can take the average of the distribution to report a single value.
+
+For our Poisson model, we will be using a Gamma prior (our initial guess at $\lambda$'s distribution).
+
+### Why Gamma?
+
+We need a prior that covers the entire range of our parameter. Since $\lambda$'s only constraint is being $>0$, a Gamma prior is a smart choice (the support of the Gamma distribution is also all values $>0$).
+
+Here's a quick reminder of the Gamma Distribution if you've forgotten:
+
+::: {.callout-tip title="Definition 2.1 (Gamma Distribution)" icon="false"}
+If $X$ is a random variable with PDF
+
+$$
+f_X(x) = \begin{cases} \dfrac{\beta^\alpha}{\Gamma(\alpha)} x^{\alpha-1} e^{-\beta x} & x > 0 \\ 0 & \text{otherwise} \end{cases}
+$$
+
+for some $\alpha > 0$, we say that $X$ follows a $\text{Gamma}(\alpha, \beta)$ distribution where $\alpha > 0$ parametrizes the $\textit{shape}$ and $\beta > 0$ parametrizes the $\textit{rate}$.
+
+For the Gamma Distribution,
+
+$$
+E[X] = \frac{\alpha}\beta \quad \quad Var[X] = \frac{\alpha}{\beta^2}
+$$
+:::
+
+### Which Gamma?
+
+What values should we choose for our prior? We cannot use the data to determine the parameters $\alpha$ and $\beta$ because the prior must be based only on our $\textit{prior}$ beliefs. However, we can use past data!
+
+To choose values for $\alpha$ and $\beta$ let's find the the average earthquakes per month over all time in the western U.S. (approximately 2). Thus
+
+$$
+E[X] = 2 = \frac{\alpha}{\beta} \implies \alpha = 2\beta
+$$
+
+Let's assume we aren't very confident our average (I did find it on a quick unverified Google search after all), so let's assign a variance of 2 as well. With two equations and two unknowns, we can arrive at our parameter values:
+
+$$
+Var[X] = 2 = \frac{\alpha}{\beta^2} = \frac{2\beta}{\beta^2} = \frac{2}{\beta} \implies \beta = 1 \implies \alpha = 2
+$$
+
+For the rest of this book, we will use these parameter values for our Gamma prior.
+
+### Posterior Distribution and Mean Calculation
+
+We have $x_1, \ldots, x_n \mid \lambda \overset{\text{iid}}{\sim} \text{Pois}(\lambda)$, with gamma prior $\lambda \sim \text{Gamma}(\alpha, \beta)$.
+
+To calculate the posterior distribution for $\lambda$:
+
+$$\pi(\lambda \mid x_1, \ldots, x_n) \propto f(x_1, \ldots, x_n \mid \lambda)\, \pi(\lambda)$$
+
+$$\propto \left(\prod_{i=1}^{n} \frac{e^{-\lambda} \lambda^{x_i}}{x_i!}\right) \left(\frac{\beta^\alpha}{\Gamma(\alpha)} e^{-\beta\lambda} \lambda^{\alpha-1}\right)$$
+
+$$\propto e^{-n\lambda} \lambda^{\sum x_i} e^{-\beta\lambda} \lambda^{\alpha-1}$$
+
+$$\propto e^{-(\beta+n)\lambda} \lambda^{\alpha + \sum x_i - 1}$$
+
+$$\Rightarrow \lambda \mid x_1, \ldots, x_n \sim \text{Gamma}(\alpha + \textstyle\sum x_i,\ \beta + n)$$
+
+$$\hat{\lambda}_{\text{MEAN}} = E[\lambda \mid x_1, \ldots, x_n] = \frac{\alpha + \sum x_i}{\beta + n}$$
+
+Now to visualize for our dataset:
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+# to change prior, adjust gamma params
+beta_prior  <- 1 
+alpha_prior  <- 2
+
+lambda_MEAN <- (alpha_prior + sum(month_counts$quake_count)) / (beta_prior + nrow(month_counts))
+
+k <- 0:(max(month_counts$quake_count) + 4)
+poisson_df <- data.frame(k = k, pmf = dpois(k, lambda_MEAN))
+
+ggplot() +
+  geom_histogram(data = month_counts, aes(x = quake_count, y = after_stat(density)),
+                 binwidth = 1, fill = "red", alpha = 0.6, color = "white") +
+  geom_line(data = poisson_df, aes(x = k, y = pmf, color = sprintf("Poisson fit (λ_MEAN = %.2f)", lambda_MEAN)), linewidth = 1) +
+  scale_color_manual(values = c("black")) +
+  labs(title = "Earthquakes per Month vs. Bayesian Poisson Fit",
+       x = "Number of Earthquakes", y = "Probability / Density", color = "") +
+  scale_x_continuous(limits=c(1,20), breaks = seq(1,20, by = 1)) +
+  theme_minimal()
+
+```
+
+Did you notice? This is the exact same graph as in the MLE visualization! In fact, $\lambda = 3.61$ in both cases. This isn't entirely surprising—because our prior was fairly weak, and $n$ is large ($n = 484$), the $\alpha$ and $\beta$ parameters do almost nothing to sway the Bayesian posterior mean away from the sample mean.
+
+But what if they were different? We need to develop tools to evaluate which estimator would be best in the case of difference. Onwards!

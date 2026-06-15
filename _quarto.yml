@@ -1,0 +1,35 @@
+project:
+  type: book
+
+book:
+  title: "Poisson: Parameters, Problems, and Predictions"
+  author: "Harper Baer"
+  date: "6/4/2026"
+  chapters:
+    - index.qmd
+    - Introduction.qmd
+    - Estimators.qmd 
+    - Evaluating.qmd
+    - Intervals.qmd
+    - Hypotheses.qmd
+    - Sufficiency.qmd
+
+bibliography: references.bib
+
+format:
+  html:
+    theme:
+      - cosmo
+      - brand
+    toc: true
+    toc-depth: 3
+    toc-location: right
+  pdf:
+    documentclass: scrreprt
+filters: 
+  - webr
+webr:
+  packages:
+    -ggplot2
+editor: visual
+

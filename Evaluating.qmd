@@ -1,0 +1,331 @@
+---
+title: ""
+filters:
+  - webr 
+---
+
+# Evaluating Estimators: Do we trust ourselves?
+
+In this chapter, we aim to develop the tools needed to compare estimators quantitatively. In our case, we have a Bayesian and a Frequentist estimator for our data. Which estimator is more accurate? We will get more specific about accuracy by discussing bias, variance, mean squared error, the Cramer-Rao Lower Bound, and asymptotic distributions.
+
+## Bias, Variance, Tradeoff!
+
+Bias is a measure of the directional error of our estimator. Variance is a measure of how spread apart a distribution of our estimator is from its average (how varied we should expect it to be). More concretely:
+
+::: {.callout-tip title="Definition 3.1 Bias & Variance" icon="false"}
+If $\hat{\theta}$ is our estimator, ***bias*** is calculated as
+
+$$
+E[\hat{\theta}] - \theta
+$$
+
+If bias = 0, we say the estimator is ***unbiased.***
+
+***Variance*** is calculated as
+
+$$
+E[(\hat{\theta} - E[\hat{\theta})^2]) = E[\hat{\theta}^2] - E[\hat{\theta}]^2
+$$
+:::
+
+Let's apply this to our estimators.
+
+It will come in handy to remember that for the Poisson distribution,
+
+$$
+E[X] = Var[X] = \lambda
+$$
+
+### Bias and Variance of the MLE
+
+We note that
+
+$\mathbb{E}[\hat{\lambda}_{\text{MLE}}] = \mathbb{E}\left[\frac{\sum x}{n}\right] = \frac{1}{n} \cdot n\lambda = \lambda$
+
+so $\hat{\lambda}_{\text{MLE}}$ is unbiased. Additionally,
+
+$\text{Var}(\hat{\lambda}_{\text{MLE}}) = \text{Var}\left(\frac{\sum x_i}{n}\right) = \frac{1}{n^2}\sum \text{Var}(x_i) = \frac{n\lambda}{n^2} = \frac{\lambda}{n}$.
+
+### Bias and Variance of the Posterior Mean
+
+For $$\hat{\lambda}_{\text{MEAN}} = \frac{\alpha + \sum x_i}{\beta + n},$$
+
+We have
+
+$\mathbb{E}[\hat{\lambda}_{\text{MEAN}}] = \mathbb{E}\left[\frac{\alpha + \sum x_i}{\beta + n}\right] = \frac{1}{\beta+n}(\alpha + n\lambda) \neq \lambda$
+
+so $\hat{\lambda}_{\text{MEAN}}$ is biased.
+
+But,
+
+$\text{Var}(\hat{\lambda}_{\text{MEAN}}) = \text{Var}\left(\frac{\alpha + \sum x_i}{\beta+n}\right) = \frac{1}{(\beta+n)^2}\sum \text{Var}(x_i) = \frac{n\lambda}{(\beta+n)^2} \leq \frac{\lambda}{n} = \text{Var}(\hat{\lambda}_{\text{MLE}})$
+
+so the variance of the Bayesian estimator is lower than the Frequentist one.
+
+### Bias Variance Tradeoff
+
+Between these two estimators, we have a perfect illustration of the bias-variance tradeoff. It's impossible to minimize both bias and variance—estimators will always minimize just one. For example, the MLE minimizes the bias, while the posterior mean minimizes the variance. How do we objectively compare the two then?
+
+## Mean Squared Error
+
+We use the mean squared error (MSE), which takes into account both bias and variance! If we ask the question "how much on average will our estimator deviate from the true parameter value", then the answer is the MSE.
+
+::: {.callout-tip title="Definition 3.2 Mean Squared Error" icon="false"}
+If $\hat{\theta}$ is our estimator, ***mean squared error*** is calculated as
+
+$$
+MSE = E[(\hat{\theta} - \theta)^2] = bias^2 + variance
+$$
+:::
+
+MSE of MLE:
+
+$$
+MSE = Bias^2 + Variance = 0 + Variance = \frac{\lambda}{n}
+$$
+
+MSE of Posterior Mean:
+
+$$
+MSE = Bias^2 + Variance = (\frac{\alpha + n\lambda}{\beta + n} - \lambda)^2 + \frac{ n\lambda}{(\beta + n)^2}
+$$
+
+$$
+= \dots = \frac{(\alpha - \lambda\beta)^2 + n\lambda}{(\beta +n)^2}
+$$
+
+To quickly compare the MSEs, we can look at a graph of the two MSEs given different true values for $\lambda$. Note that neither MSE is better across all $\lambda$, a common problem to encounter when comparing frequentist vs. Bayesian estimators.
+
+```{r}
+#| echo: false
+# parameters (edit these)
+alpha <- 2
+beta  <- 1
+n     <- 20
+
+# lambda grid
+lambda_vals <- seq(0.001, 10, length.out = 300)
+
+# MSEs
+mse_bayes <- (n*lambda_vals + (alpha - beta*lambda_vals)^2) / (beta + n)^2
+mse_mle   <- lambda_vals / n
+
+# plot
+plot(lambda_vals, mse_bayes,
+     type = "l", lwd = 2,
+     xlab = expression(lambda),
+     ylab = "MSE",
+     ylim = range(c(mse_bayes, mse_mle)))
+
+lines(lambda_vals, mse_mle,
+      lwd = 2, lty = 2)
+
+legend("topright",
+       legend = c("Bayesian (Gamma prior)", "MLE"),
+       lty = c(1,2), lwd = 2)
+
+title(main = paste("MSE Comparison (n =", n,
+                   ", alpha =", alpha,
+                   ", beta =", beta, ")"))
+```
+
+## The Cramer-Rao Lower Bound
+
+One extra tool to put in our toolkit is the Cramer-Rao Lower Bound, which applies only to unbiased estimators. However, this lower bound can tell us, given an unbiased estimator (like our MLE), is it the best possible unbiased estimator? Let's explore further.
+
+To start, it will be helpful to prove the following fact (which will continue to be useful moving forward in this book:)
+
+:::: {.callout-tip title="Proposition 3.1" icon="false"}
+$$
+Var[\ell'(\theta)] = -E[\ell''(\theta)]
+$$
+
+::: {.callout-warning title="Proof" icon="false" collapse="true"}
+Recall the log-likelihood $$
+\ell_X(\theta) = \log f_\theta(x).
+$$
+
+Then $$
+\ell'_X(\theta) = \frac{\partial}{\partial \theta} \log f_\theta(x)
+= \frac{\frac{\partial}{\partial \theta} f_\theta(x)}{f_\theta(x)}.
+$$
+
+**Step 1:** Compute $\mathrm{Var}(\ell'_X(\theta))$
+
+By definition of variance, $$
+\mathrm{Var}(\ell'_X(\theta)) 
+= \mathbb{E}[(\ell'_X(\theta))^2] - (\mathbb{E}[\ell'_X(\theta)])^2.
+$$
+
+First compute the expectation (same computation as from lecture): $$
+\mathbb{E}[\ell'_X(\theta)] 
+= \int_{-\infty}^{\infty} \frac{\frac{\partial}{\partial \theta} f_\theta(x)}{f_\theta(x)} f_\theta(x)\, dx
+= \int_{-\infty}^{\infty} {\frac{\partial}{\partial \theta}} f_\theta(x)\, dx.
+$$
+
+$$
+= \frac{\partial}{\partial \theta} \int_{-\infty}^{\infty} f_\theta(x)\, dx
+= \frac{\partial}{\partial \theta}(1) = 0.
+$$
+
+Note that the final integral is equal to 1 because we are integrating a PDF over its entire support. Thus, $$
+\mathrm{Var}(\ell'_X(\theta)) = \mathbb{E}[(\ell'_X(\theta))^2].
+$$
+
+**Step 2:** Compute $\ell''_X(\theta)$
+
+Differentiate again: $$
+\ell''_X(\theta)
+= \frac{\partial}{\partial \theta} \left( \frac{\partial_\theta f_\theta(x)}{f_\theta(x)} \right).
+$$
+
+Using the quotient rule: $$
+\ell''_X(\theta)
+= \frac{f_\theta(x)\,\partial^2_\theta f_\theta(x) - (\partial_\theta f_\theta(x))^2}{[f_\theta(x)]^2}.
+$$
+
+Rewrite: $$
+\ell''_X(\theta)
+= \frac{\partial^2_\theta f_\theta(x)}{f_\theta(x)} - \left(\frac{\partial_\theta f_\theta(x)}{f_\theta(x)}\right)^2.
+$$
+
+$$
+= \frac{\partial^2_\theta f_\theta(x)}{f_\theta(x)} - (\ell'_X(\theta))^2.
+$$
+
+**Step 3:** Take expectations
+
+$$
+-\mathbb{E}[\ell''_X(\theta)]
+= \mathbb{E}[(\ell'_X(\theta))^2] - \mathbb{E}\left[\frac{\partial^2_\theta f_\theta(x)}{f_\theta(x)}\right].
+$$
+
+Now evaluate the second term, once again using the differentiation under the integral technique to reduce the integral to a PDF over its support: $$
+\mathbb{E}\left[\frac{\partial^2_\theta f_\theta(x)}{f_\theta(x)}\right]
+= \int_{-\infty}^{\infty} \frac{\partial^2_\theta f_\theta(x)}{f_\theta(x)} f_\theta(x)\, dx
+= \int_{-\infty}^{\infty} \partial^2_\theta f_\theta(x)\, dx.
+$$
+
+$$
+= \frac{\partial^2}{\partial \theta^2} \int_{-\infty}^{\infty} f_\theta(x)\, dx
+= \frac{\partial^2}{\partial \theta^2}(1) = 0.
+$$
+
+Final Result
+
+$$
+-\mathbb{E}[\ell''_X(\theta)] = \mathbb{E}[(\ell'_X(\theta))^2] = \mathrm{Var}(\ell'_X(\theta)).
+$$
+
+$$
+\boxed{\mathrm{Var}(\ell'_X(\theta)) = -\mathbb{E}[\ell''_X(\theta)]}
+$$
+:::
+::::
+
+And now for the Cramer-Rao Lower Bound:
+
+::: {.callout-tip title="Definition 3.3 Cramer-Rao Lower Bound" icon="false"}
+The ***Cramer-Rao Inequality*** tells us for any unbiased estimator $t(x)$,
+
+$$
+Var[t(x)] \geq \frac{1}{Var[\ell'_x(\lambda)]}
+$$ Thus the RHS of the equation creates the lower bound for variance for any unbiased estimator.
+:::
+
+We can apply this to our unbiased MLE to determine if it is the best unbiased estimator possible for our distribution:
+
+We now calculate the Cramer-Rao lower bound to see if the poisson MLE is the best possible unbiased estimator. For our Poisson model, we have
+
+$$
+\ell'_x(\lambda) = -n + \frac{\sum x_i}{\lambda}
+$$
+
+Thus
+
+$$
+Var[\ell'_x(\lambda)] = Var[-n + \frac{\sum x_i}{\lambda}] = \frac{\sum Var(x_i)}{\lambda^2} = \frac{n\lambda}{\lambda^2} = \frac{n}{\lambda}
+$$
+
+The Cramer-Rao Inequality tells us for any unbiased estimator $t(x)$,
+
+$$
+Var[t(x)] \geq \frac{1}{Var[\ell'_x(\lambda)]} = \frac{\lambda}{n}
+$$
+
+Therefore, since our MLE is an unbiased estimator with variance
+
+$$
+\frac{\lambda}{n}
+$$
+
+it achieves the Cramer-Rao lower bound, so it must be the best unbiased estimator possible. Hurrah!
+
+## Asymptotic Distribution of the MLE
+
+One final question we might want to ask ourselves is, as $n \to \infty$, what distribution does $\hat{\lambda}$ take on?
+
+Well, as often happens with asymptotics, we run into our dear friend, the Normal distribution:
+
+::: {.callout-tip title="Definition 3.4: Asymptotic Distribution of MLE" icon="false"}
+The ***Asymptotic distribution of the MLE*** $\hat{\lambda}$ is given by
+
+$$
+\sqrt{n} \ (\hat{\lambda}_{MLE}  -\lambda_0) \sim N(0, \frac{1}{Var[\ell_{x_i}'(\lambda_0)]}) \ \text{as} \ n \to \infty
+$$
+:::
+
+To demonstrate this, let's run a simulation to find the distribution of $\hat{\lambda}$ for true $\lambda_0 = 2.0$ (you can change $\lambda_0$ to anything you want in the code below!):
+
+```{webr-r}
+lambda_0 <- 2.0
+n <- 10000
+
+lambda.hats <- replicate(1000, {
+  x <- rpois(n, lambda_0)
+  mean(x)
+  })
+  
+hist(lambda.hats, breaks=100, 
+     main="Sampling Distribution of λ̂",
+     xlab="λ̂ (MLE estimates)")
+```
+
+To add the asymptotic distribution, we must first calculate $Var[\ell_{x_i}'(\lambda_0)]$ .
+
+For our Poisson model, we have
+
+$$
+\ell'_{x_i}(\lambda_0) = \frac{x_i}{\lambda_0} -1
+$$
+
+Thus
+
+$$
+Var[\ell'_x(\lambda_0)] = Var[\frac{x_i}{\lambda_0} -1] = \frac{Var(x_i)}{\lambda_0^2} = \frac{\lambda_0}{\lambda_0^2} = \frac{1}{\lambda_0}
+$$
+
+Together with the general form of the asymptotic distribution of the MLE from above, we have
+
+$$
+\sqrt{n} \ (\hat{\lambda}_{MLE}  -\lambda_0) \sim N(0, {\lambda_0}) \ \text{as} \ n \to \infty
+$$
+
+or equivalently
+
+$$
+  \hat\lambda \overset{\cdot}{\sim} N\left(\lambda_0, \frac{\lambda_0}{n}\right).
+$$
+
+Let's visualize that with the above simulation:
+
+```{webr-r}
+ 
+hist(lambda.hats, breaks=100, freq=F,
+     main="Sampling Distribution of λ̂",
+     xlab="λ̂ (MLE estimates)")
+curve(dnorm(x, mean=lambda_0, sd=sqrt(lambda_0/n)),
+      add=T)
+```
+
+Beautiful! Here we can see how the normal distribution approximates the distribution of $\hat{\lambda}$ extremely well for n large.

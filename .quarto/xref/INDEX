@@ -1,0 +1,35 @@
+{
+  "index.qmd": {
+    "index.html": "a892a7cd"
+  },
+  "intro.qmd": {
+    "intro.html": "0cddd0ab"
+  },
+  "summary.qmd": {
+    "summary.html": "aa944480"
+  },
+  "references.qmd": {
+    "references.html": "7f16dd9e"
+  },
+  "Introduction_&_Data_Choice.qmd": {
+    "Introduction_&_Data_Choice.html": "e3d5cf90"
+  },
+  "Introduction.qmd": {
+    "Introduction.html": "b86fcc50"
+  },
+  "Estimators.qmd": {
+    "Estimators.html": "28e10fad"
+  },
+  "Evaluating.qmd": {
+    "Evaluating.html": "761dc0e0"
+  },
+  "Intervals.qmd": {
+    "Intervals.html": "3b5166a1"
+  },
+  "Hypotheses.qmd": {
+    "Hypotheses.html": "bcf0c905"
+  },
+  "Sufficiency.qmd": {
+    "Sufficiency.html": "6afc4cb1"
+  }
+}

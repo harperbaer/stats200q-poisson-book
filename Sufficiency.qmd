@@ -1,0 +1,72 @@
+---
+title: ""
+---
+
+# Sufficiency Epilogue: how lazy can we be?
+
+If you read this book from cover to back, you might have noticed that $\sum(x_i)$ or $\bar{X}$ popped up an auspicious amount of times. Good catch! That's because these are both what are called ***sufficient statistics:\
+***
+
+::: {.callout-tip title="Definition 6.1 Sufficient Statistics" icon="false"}
+$t(X)$ is called a ***sufficient statistic*** if equivalently:
+
+a\) $f_\theta(x_1,...,x_n) = g(\theta, T(x_1,...,X_n))h(x_1,...,x_n)$
+
+That is, if the likelihood can be decomposed as a function of $\theta$ and the sufficient statistic multiplied by a function of just the data
+
+b\) $X_1,...,X_n | T = t$ doesn't depend on $\theta$
+
+That is, the sufficient statistic pulls all possible information from the data
+:::
+
+From our observation above and this definition, we can claim and prove that $\sum(x_i)$ is a sufficient statistic for n i.i.d. Poisson distributed random variables.
+
+:::: {.callout-tip title="Proposition 6.1 sufficient statistic for n i.i.d. Poisson random variables" icon="false"}
+$\sum_{i=0}^n(x_i)$ is a sufficient statistic for n i.i.d. Poisson distributed random variables.
+
+::: {.callout-warning title="Proof" icon="false" collapse="true"}
+To prove that $T = \sum{x_i}$ is a sufficient statistic, we must show that the distribution of $X_1,...,X_n \ | \ T = t$ does not depend on $\lambda$. Thus the data contains no more additional information about $\lambda$.
+
+To calculate $X_1,...,X_n \ | \ T = t$ , we use
+
+$$
+P(X_1,...,X_n \ | \ T = t) = \frac{P(X_1 = x_1,...,X_n = x_n, T=t)}{P(T=t)}
+$$
+
+The numerator is given by the likelihood function:
+
+$$
+P(X_1 = x_1,...,X_n = x_n, T=t) = \frac{\lambda^{\sum{x_i}} e^{-n\lambda}}{\prod_{i=1}^{n} x_i!} \ \text{where} \sum{x_i} = t
+$$
+
+$$
+\implies
+P(X_1 = x_1,...,X_n = x_n, T=t) = \frac{\lambda^{t} e^{-n\lambda}}{\prod_{i=1}^{n} x_i!}
+$$
+
+And the denominator is given by
+
+$$
+T \sim Poisson(n\lambda) \\
+P(T=t) = \frac{(n\lambda)^{t} e^{-n\lambda}}{(\sum{x_i})!}
+$$
+
+Thus
+
+$$
+P(X_1,...,X_n \ | \ T = t) = \frac{(\sum{x_i})}{n^t\prod_{i=1}^{n} x_i!}
+$$
+
+Since this is completely independent of $\lambda$, $\sum{x_i}$ is a sufficient statistic!
+:::
+::::
+
+This is super important because it means that we can always choose to report the sum of our random variables instead of recording each individual variable—and it will produce the same results in any sort of statistical context (see: Sufficiency Principle for the formal definition of this).
+
+## Conclusion
+
+Thank you for following along! I hope you've learned something new about statistical methods, Bayesian vs. Frequentist tools, the Poisson distribution, or earthquakes on the west coast! I sure have.
+
+Best,
+
+Harper

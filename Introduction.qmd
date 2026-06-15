@@ -1,0 +1,119 @@
+---
+title: ""
+format: 
+  html:
+    title-block-style: none
+number-sections: true
+---
+
+# Introduction & Data Choice
+
+## Why Write This Book?
+
+In the world of statistics, there's lots of confusion and division surrounding the Frequentist vs. Bayesian philosophies, methods, and outcomes. This book attempts to elucidate some of the differences in methods between the two statistical schools of thought, and showcases the actual outputs of these methods on a real-life question, dataset, and distribution.
+
+## Distribution of Choice: Poisson
+
+All of the examples from this book will be based on the Poisson distribution. As a quick reminder, the Poisson distribution is a discrete distribution that is given by the following PMF:
+
+::: {.callout-tip title="Definition 1.1 (Poisson Distribution)" icon="false"}
+If $X$ is a random variable with PMF $$f_{X}(x) = \frac{e^{-\lambda}\lambda^x }{x!}, \quad x = 0, 1, 2, \ldots$$ for some $\lambda > 0$, we say that $X$ is a Poisson random variable with parameter $\lambda$. We denote it $X \sim \text{Poisson}(\lambda)$
+:::
+
+In particular, Poisson has nice simple calculations for expectation and variance:
+
+::: {.callout-tip title="Proposition 1.1 (Poisson expectation and variance)" icon="false"}
+Let $X \sim \text{Poisson}(\lambda)$. Then, $$
+E[X] = \lambda \quad \quad \text{Var}[X] = \lambda
+$$ Proof found in [Art of Chance 12.4](/discrete/named-distributions.html#sec-poisson)
+:::
+
+## Telling a Story: Earthquakes on the West Coast
+
+To find a dataset up to the task of this book, it needed to be:
+
+1\) Data coming from a Poisson distribution
+
+2\) an interesting data set
+
+### Choosing a Dataset
+
+I settled on a [USGS dataset](https://earthquake.usgs.gov/earthquakes/search/) of earthquakes in the United States. More specifically, I downloaded a dataset of earthquakes per month above a 4.5 magnitude rating on the West Coast (California, Oregon, Washington, Nevada, Arizona, Utah, Idaho) over the past 50 years (1976-2026).
+
+Earthquakes are especially interesting to us living in California--as a non-native Californian and transplant myself, I grew up in fear of the giant earthquakes on the West Coast. I learned in school about the massive earthquake and fire that ravaged San Francisco in 1906, and I was always happy to take the forewarned risk of a hurricane on the East Coast over the sudden arrival of an earthquake. Myself and many others would love to know more about how many earthquakes really take place on this side of the country.
+
+![The devastating city-wide fire started by the 7.9 magnitude earthquake that hit San Francisco in April 1906](images/earthquake.jpeg){fig-align="center" width="50%"}
+
+### How do Earthquakes Relate to Poisson?
+
+You might ask, why does earthquakes per month work as a Poisson random variable? There are a couple criteria needed:
+
+1\) **Independence:** An earthquake happening today doesn't change the likelihood of another one happening tomorrow (for the most part)
+
+2\) **No simultaneous events:** the probability of two earthquakes striking at the exact same time is essentially zero.
+
+3\) **Constant rate:** While exact timings are unpredictable, the average number of earthquakes in a given region over months and years remains stable.
+
+By fitting these criteria, earthquakes per month serve as a great model for the Poisson distribution.
+
+### Visualizing the Data
+
+Before we do any formal work with our dataset, it's always a good idea to give it a qualitative glance. Below is a histogram of the number of earthquakes per month.
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+#install.packages("lubridate")
+#install.packages("DT")
+
+library(readr)
+library(DT)
+library(dplyr)
+library(lubridate)
+library(ggplot2)
+
+earthquake_data <- read_csv("data/earthquakes_4.5_stats200.csv")
+
+# clean csv into a data frame of 
+# year | month | # of earthquakes
+earthquake_data <- earthquake_data |>
+  mutate(month = month(ymd_hms(time)),
+         year  = year(ymd_hms(time)))
+
+month_counts <- earthquake_data |>
+  group_by(year, month) |>
+  summarise(quake_count = n(), .groups = "drop")
+```
+
+```{r}
+#| echo: false
+#| warning: false
+ggplot() +
+  geom_histogram(data = month_counts, aes(x = quake_count, y = after_stat(density)),
+                 binwidth = 1, fill = "red", alpha = 0.6, color = "white") +
+  scale_x_continuous(limits=c(1,20), breaks = seq(1,20, by = 1)) +
+  labs(title = "Histogram of Earthquakes per Month",
+       x = "Number of Earthquakes", y = "Frequency") +
+  theme_minimal()
+  
+```
+
+As we can see, there's a clear skew to the right, with the average number of earthquakes (to the naked eye) looking to be about 2-3.
+
+## Questions Asked and Answered
+
+Throughout this book, we will learn the answers to the following questions (and many more):
+
+-   What is the average number of earthquakes per month on the West Coast?
+
+-   Can we be sure? How sure?
+
+-   Is the average on the West Coast greater than the world average number of earthquakes per month?
+
+-   What is the baseline sufficient information required to answer the above questions?
+
+These are interesting and universal questions! What's more, we will be answering them from both Frequentist and Bayesian perspectives.
+
+To begin, we will address the first question: what does our data tell us about the average number of earthquakes per month?

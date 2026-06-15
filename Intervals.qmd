@@ -1,0 +1,483 @@
+---
+title: ""
+filters:
+  - webr
+---
+
+# Confidence and Credible Intervals: How sure are we?
+
+Now that we understand how to make Frequentist and Bayesian estimators, and how to compare their accuracy, we move on to another important question:
+
+*How confident can we be with a given estimation? What margin of error can/should we report?*
+
+To remove a layer of abstraction, in the context of the earthquake dataset, we are trying to answer the question of:\
+
+*Given that we think the average number of earthquakes per month is around 3.6, what give-and-take do we need to clarify so that the actual average number of earthquakes per month would fall in this interval 95% of the time? (e.g.* $3.6 \pm 0.2$).
+
+Now, since Frequentist and Bayesian estimation is so fundamentally different philosophically, we will have to approach creating intervals around our estimators in different ways. Additionally, in this chapter, we will discuss both the theory behind choosing intervals analytically (which happens to work well for Poisson because, well, it's a lovely distribution), and simulating intervals numerically (a very common and useful application of interval theory).
+
+## Frequentist Confidence Intervals
+
+We start with a definition of a term that's come up several times thus far without formal introduction:
+
+::: {.callout-tip title="Definition 4.1 Fisher Information" icon="false"}
+The ***Fisher Information*** for parameter $\lambda$ is defined as
+
+$$
+I_x(\lambda) = Var(\ell_x'(\lambda))
+$$ We won't delve into the theory here, but know that a high Fisher Information value implies that we have more accuracy about our parameter (inherent to its distribution).
+:::
+
+For the frequentist confidence interval, we want to find a way to capture 95% of the distribution of our MLE.
+
+We start with the asymptotic normal approximation of the distribution from last chapter:
+
+$$
+\sqrt{n} \ (\hat{\lambda}_{MLE}  -\lambda) \sim N(0, \frac{1}{I_{x_1}(\lambda)}) \ \text{as} \ n \to \infty
+$$
+
+Which implies that
+
+$$
+\hat{\lambda} \approx N(\lambda, \frac{1}{nI_{x_1}(\lambda)})
+$$
+
+For a normal distribution, we know that $\pm$ 2 standard deviations away from the average captures 95% of the distribution, so we approximate this interval as below:
+
+::: {.callout-tip title="Definition 4.2: Confidence Interval Equation" icon="false"}
+The ***confidence interval*** for an MLE is given by
+
+$$ \hat\lambda \ \pm 2\sqrt{\frac{1}{nI_{x_1}(\lambda)} }
+$$
+:::
+
+However, we can't just plug in the Fisher Information as a function of our true $\lambda$ since that is an unknown, so we use two alternatives:
+
+### Idea A: Plug in the MLE as an estimate
+
+Take
+
+$$ \hat\lambda \ \pm 2\sqrt{\frac{1}{nI_{x_1}(\hat\lambda)} }
+$$
+
+For the Poisson distribution, we have
+
+$$
+I_{x_1}(\hat\lambda) = \frac{1}\lambda
+$$
+
+Thus we form a 95% CI as
+
+$$
+\bar{X} \ \pm 2\sqrt{\frac{\bar{X}}{n} } 
+$$
+
+for n sufficiently large, where $\hat\lambda = \bar{X}$.
+
+Let's visualize this by simulating 100 confidence intervals around arbitrary true $\lambda = 10.02$. Note that there are around 5 error bars that don't cover the true mean (thus 95% confidence). You can run the code several times to see how the number of insufficient error bars varies, but tends to be around 2-8.
+
+```{webr-r}
+# plot true mean as a vertical line
+lambda0 <- 10.02 # change this value to simulate a different true lambda!
+n <- 1000
+plot(c(lambda0, lambda0), c(0, 100), type="l", lty=2,
+     xlim=c(9.6, 10.5), xlab="lambda", ylab="")
+
+for(i in 1:100) {
+  # generate data
+  x <- rpois(n, lambda=lambda0)
+  # calculate CI
+  xbar <- mean(x)
+  ci.l <- xbar - 2* sqrt(xbar/n)
+  ci.u <- xbar + 2* sqrt(xbar/n)
+  # plot CI, coloring it according to whether it covers lambda
+  lines(c(ci.l, ci.u), c(i, i),
+        col=if(ci.l <= lambda0 & lambda0 <= ci.u) "green" else "red")
+}
+```
+
+### Idea B: Isolate $\lambda$ and solve
+
+This idea involves a lot of tedious algebra, and may be impossible for some distributions. For the Poisson it is solveable (sigh):
+
+From
+
+$$
+\frac{\hat{\lambda}-\lambda}{\sqrt{\frac{1}{nI_{x_1}(\lambda)}}} \approx N(0,1)
+$$
+
+we get a 95% confidence interval defined by the inequality
+
+$$
+- 2 \leq \frac{\bar{X}-\lambda}{\sqrt{\frac{\lambda}{n}}} \leq 2
+$$
+
+Now we solve for $\lambda$ (focus on the right-hand-side of the inequality—they produce identical results).
+
+$$
+\frac{\sqrt{n}(\bar{X}-\lambda)}{\sqrt{\lambda}} \leq 2
+$$
+
+$$
+\implies n(\bar{X} - \lambda)^2 \leq 4\lambda
+$$
+
+$$
+\implies n\lambda^2 - (2n\bar{X}+4)\lambda + n\bar{X}^2
+\leq 0$$
+
+$$
+\implies \dots (quadratic  \ equation)
+$$
+
+$$
+\implies \lambda \in \ [ \ \bar{X} + \frac{2}n - 2\sqrt{\frac{\bar{X}}n + \frac{1}{n^2}},\  \bar{X} + \frac{2}n + 2\sqrt{\frac{\bar{X}}n + \frac{1}{n^2}} \ ]
+$$
+
+Let's once again visualize this version by simulating 100 confidence intervals around arbitrary true $\lambda = 10.02$. Note that there are again around 5 error bars that don't cover the true mean (thus 95% confidence).
+
+```{webr-r}
+# plot true mean as a vertical line
+lambda <- 10.02 # change the true mean as you wish!
+n <- 1000
+plot(c(lambda, lambda), c(0, 100), type="l", lty=2,
+     xlim=c(9.6, 10.5), xlab="lambda", ylab="")
+
+for(i in 1:100) {
+  # generate data
+  x <- rpois(n, lambda=lambda)
+  # calculate Confidence Interval
+  x.bar <- mean(x)
+  ci.l <- x.bar + 2/n - 2* sqrt(x.bar/n + 1/n^2) # lower bound
+  ci.u <- x.bar + 2/n + 2* sqrt(x.bar/n + 1/n^2) # upper bound
+  # plot CI, coloring it according to whether it covers lambda
+  lines(c(ci.l, ci.u), c(i, i),
+        col=if(ci.l <= lambda & lambda <= ci.u) "green" else "red")
+}
+```
+
+## Applying the Confidence Interval Formula to the Earthquake Dataset
+
+### 1) MLE Plug-in Confidence Interval
+
+$$
+\bar{X} \ \pm 2\sqrt{\frac{\bar{X}}{n} } 
+$$
+
+For the earthquake dataset, we found $\hat{\lambda} = 3.61$, $n=484$.
+
+Thus we arrive at a 95% CI of
+
+$$
+\lambda \in [3.45, 3.78]
+$$
+
+### 2) Exact Frequentist Confidence Interval
+
+Using the following approximation
+
+$$
+\lambda \in \ [ \ \bar{X} + \frac{2}n - 2\sqrt{\frac{\bar{X}}n + \frac{1}{n^2}},\  \bar{X} + \frac{2}n + 2\sqrt{\frac{\bar{X}}n + \frac{1}{n^2}} \ ]
+$$
+
+And the above values, we arrive at a 95% CI of
+
+$$\lambda \in
+[3.44, 3.79]
+$$
+
+(Quite similar to the approximation!)
+
+::: {.callout-important title="WARNING: appropriate terminology for Confidence Intervals" icon="false"}
+When using confidence intervals, we must be careful not to mix the notions of probability and confidence. Take the following examples:
+
+1)  "There's a 95% chance that $\bar{X} \pm 2\sqrt{\sigma^2/n}$ contains $\mu_0$" ✅✅✅
+
+This statement is correct because we are referring to $\bar{X}$ , which is a random variable, so we can discuss probabilities.
+
+2.  "There's a 95% chance $(91.8,92.2)$ contains $\mu_0$ ❌❌❌
+
+This statement is incorrect because there is no random variable at play here. The above interval either contains the parameter or it doesn't.
+
+3.  "We are 95% *confident* that $\mu_0$ is between 91.8 and 92.2" ✅✅✅
+
+To get around the issue in statement 2, we define the word "confident."
+:::
+
+## Bayesian Credible Intervals
+
+After all of the confusion and terminology problems around confidence intervals, you might be glad to discover that the Bayesian version of a confidence interval (the Credible Interval), is much nicer. That's because our estimator is already packaged as a posterior distribution. To take an interval, we just take **95% of the posterior distribution!**
+
+From the first chapter, we know the posterior distribution for n i.i.d. Poisson random variables is given by
+
+$$
+\lambda \sim Gamma(\alpha +\sum{x_i}, \beta + n)
+$$
+
+It's clean and tidy to create a credible interval for this estimator: just take 2.5% off of each side of the distribution to get a 95% probable range. Below is a visual of the gamma 95% credible interval with arbitrary true $\lambda = 5$.
+
+```{r}
+# Example data
+x <- rpois(100, lambda = 5)
+a <- 2  # prior shape
+c <- 1  # prior rate
+
+# Posterior parameters
+post_shape <- a + sum(x)
+post_rate <- c + length(x)
+
+# Credible interval
+ci_lower <- qgamma(0.025, post_shape, post_rate)
+ci_upper <- qgamma(0.975, post_shape, post_rate)
+
+# Plot
+lambda_vals <- seq(0, 10, length.out = 1000)
+plot(lambda_vals, dgamma(lambda_vals, post_shape, post_rate), 
+     type = "l", lwd = 2, xlab = "λ", ylab = "Posterior Density",
+     main = "95% Credible Interval for λ")
+
+# Shade the credible region
+lambda_shade <- seq(ci_lower, ci_upper, length.out = 100)
+polygon(c(ci_lower, lambda_shade, ci_upper),
+        c(0, dgamma(lambda_shade, post_shape, post_rate), 0),
+        col = rgb(0, 0.5, 1, 0.3), border = NA)
+
+# Add vertical lines
+abline(v = ci_lower, lty = 2, col = "blue")
+abline(v = ci_upper, lty = 2, col = "blue")
+```
+
+### Applying the Credible Interval to the Earthquake Dataset
+
+Using $$
+\lambda \sim Gamma(\alpha +\sum{x_i}, \beta + n)
+$$
+
+With $n=484$, $\alpha=2$, $\beta=1$, and $\sum{x_i} = 1748$
+
+And taking a 95% interval by cutting off at the 0.025 and 0.0975 quantiles, we arrive at the 95% CI:
+
+```{r}
+alpha <- 2
+beta <- 1
+n <- 484
+xsum <- 1748
+qgamma(0.025, shape = alpha + xsum, rate = beta + n)
+qgamma(0.975, shape = alpha + xsum, rate = beta + n)
+```
+
+$$
+\lambda \in [3.44,3.78]
+$$
+
+This is also pretty much the same interval as the above confidence intervals, which should be expected for n large.
+
+## Confidence Intervals via Simulation: Bootstrap Method
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+library(readr)
+earthquake_data <- read_csv("data/earthquakes_4.5_stats200.csv")
+
+# install.packages("lubridate")
+#install.packages("DT")
+library(DT)
+library(dplyr)
+library(lubridate)
+
+# clean csv into a data frame of 
+# year | month | # of earthquakes
+earthquake_data <- earthquake_data |>
+  mutate(month = month(ymd_hms(time)),
+         year  = year(ymd_hms(time)))
+
+month_counts <- earthquake_data |>
+  group_by(year, month) |>
+  summarise(quake_count = n(), .groups = "drop")
+
+data <- month_counts$quake_count
+
+```
+
+The Bootstrap Method, developed by Stanford's own Brad Efron, is a way to simulate the confidence interval of an estimator rather than calculating the interval directly (overkill for the Poisson distribution, but useful for more complicated situations). There are two versions: parametric and non-parametric.
+
+### The Parametric Bootstrap
+
+The parametric bootstrap is simple:
+
+::: {.callout-note title="Steps for the Parametric Bootstrap" icon="false"}
+1\) simulate the data from the distribution of interest with the calculated MLE
+
+2\) calculate the new MLE based off of the simulated sample
+
+3\) repeat steps 1) and 2) many times
+
+4\) Take 95% of the resulting distribution.
+:::
+
+We will use the Poisson MLE, $\hat{\lambda} = \bar{X}$.
+
+In the code blocks, $data$ is a list of \# of earthquakes per month for 484 months.
+
+```{r}
+lambda.hat <- mean(data)
+n <- length(data)
+
+lambda.boot <- replicate(10000, {
+  
+  # simulate bootstrap data set
+  x.boot <- rpois(n, lambda.hat)
+  
+  # calculate MLE on the bootstrap data set
+  lambda.hat.boot <- mean(x.boot)
+  
+  # return values of alpha.hat
+  lambda.hat.boot
+})
+
+# visualize distribution of MLEs
+hist(lambda.boot)
+
+```
+
+Now to calculate a confidence interval from the simulation we will just pull from the 2.5% and 97.5% quantile:\
+
+```{r}
+quantile(lambda.boot, c(.025, .975))
+```
+
+If you compare this interval to the ones calculated analytically above, you will find them to be almost identical, likely accurate to the hundredth place. For this reason, bootstrapping can be a super effective numerical solution to confidence intervals!
+
+### The Non-Parametric Bootstrap
+
+The non-parametric bootstrap is also simple, but it has the advantage that we don't assume the distribution that the data is sampled from. Note that the only step that changes is step 1, our choice of sampling.
+
+::: {.callout-note title="Steps for the NON-Parametric Bootstrap" icon="false"}
+1\) simulate the data from the sample data (WITH replacement)
+
+2\) calculate the new MLE based off of the simulated sample
+
+3\) repeat steps 1) and 2) many times
+
+4\) Take 95% of the resulting distribution.
+:::
+
+We will once again use the Poisson MLE, $\hat{\lambda} = \bar{X}$.
+
+```{r}
+lambda.boot.nonpar <- replicate(10000, {
+  x.boot <- sample(data, size=n, replace=TRUE) # WITH replacement
+  
+  # calculate MLE on the bootstrap data set
+  lambda.hat.boot <- mean(x.boot)
+  
+  # return values of alpha.hat
+  lambda.hat.boot
+})
+
+hist(lambda.boot.nonpar)
+```
+
+```{r}
+quantile(lambda.boot.nonpar, c(.025, .975))
+```
+
+As we can see, this non-parametric MLE distribution shows slightly more skew to the right. The confidence interval itself is also noticeably wider on both sides. This makes sense—since the simulations are sampled from the original sample, quirks of the original sample are more likely to be amplified in the final distribution of the MLE.
+
+## Credible Intervals via Simulation: Metropolis-Hastings Algorithm
+
+Now we move on to simulating credible intervals. You might ask, why would we need to simulate these when they can just be drawn from our posterior distribution?
+
+Good question. While many named distributions with a nice conjugate prior produce a clean known posterior distribution, sometimes the posterior distribution and normalizing constant can't be found cleanly. When this occurs, we can instead turn to a numerical method: The Metropolis-Hastings algorithm (a Markov Chain Monte Carlo (MCMC) Method for those who get excited about that acronym).
+
+The algorithm works as follows:
+
+:::: {.callout-note title="Steps for the Metropolis-Hastings Algorithm" icon="false"}
+1\) Propose $\alpha^{(i+1)}$ from any distribution $g(\alpha)$ that has the same support as your parameter of interest
+
+2\) Accept the proposal with probability
+
+::: {.callout-tip title="Definition 2.1 (Gamma Distribution)" icon="false"}
+$$
+min\left(1, \frac{f(\alpha^{(i+1)})g(\alpha^i)}{f(\alpha^{i})g(\alpha^{(i+1)})}\right)
+$$
+:::
+
+Note that while you don't know $f$ your posterior distribution exactly, you know the ratio $\frac{f(\alpha^{(i+1)})}{f(\alpha^{i})}$ because the normalizing constant cancels.
+
+3\) If you accept the proposal, add $\alpha^{(i+1)}$ to your list. Otherwise add $\alpha^i$ again.
+
+4\) Repeat steps 1-4 many times. This is a markov chain whose distribution will converge on $f$
+
+4\) Take many samples from the end of the chain, after the burn-in period (so you can be sure to be sampling from $f$. Take the 0.025 and 0.975 quantiles of this distribution. You can also take the sample mean if you're interested in the posterior mean.
+::::
+
+This procedure is certainly a bit more complicated than bootstrapping, and involves a bit of faith and hand-waving at this level. But let's see it in action to gain some more confidence:
+
+We will use the $\text{Gamma}(a + \textstyle\sum x_i,\ c + n)$ posterior (and ignore normalizing constants—pretending we didn't know them). For this simulation, we once again use $\alpha = 2$, $\beta= 1$.
+
+For $g$, we will use the PDF of the $Exponential(1)$ distribution.
+
+```{r}
+# gamma posterior params
+alpha <- 2
+beta <- 1
+
+# posterior of lambda (up to normalizing constant)
+post <- function(lambda) {
+  # calculate log posterior (for numerical stability)
+  log.post.prob <- (alpha + sum(data) - 1) * log(lambda) - (beta + n) * lambda
+
+  exp(log.post.prob)
+}
+
+# Start with an arbitrary value of lambda.
+lambda.post <- c(1.0)
+
+# Run Metropolis-Hastings for 10000 steps
+for(i in 1:10000) {
+  # get current value of lambda
+  lambda.curr <- lambda.post[length(lambda.post)]
+  
+  # propose new value of lambda from (any) distribution
+  lambda.prop <- rexp(1)
+  
+  # calculate prob based on proposed vs. current lambda
+  prob <- min(1,
+    (post(lambda.prop) * exp(-lambda.curr)) /
+      (post(lambda.curr) * exp(-lambda.prop)))
+
+  # sample proposed lambda with probability
+  lambda.new <- sample(c(lambda.prop, lambda.curr),
+                      size=1, prob=c(prob, 1-prob))
+  lambda.post <- c(lambda.post, lambda.new)
+}
+
+# Keep all the samples after a 5000-sample burn-in period.
+lambda.post <- lambda.post[5001:10000]
+
+# We can estimate the posterior mean by taking the mean of these samples.
+mean(lambda.post)
+```
+
+```{r}
+hist(lambda.post)
+```
+
+```{r}
+quantile(lambda.post, c(.025, .975))
+```
+
+This 95% simulation-based credible interval is as compared to the credible interval from the posterior distribution calculated above:
+
+$$
+\lambda \in [3.44,3.78]
+$$
+
+They are remarkably similar, though the MCMC interval is actually slightly narrower on both sides.
+
+## So Many Intervals!
+
+This chapter threw a lot of intervals at you—Frequentist and Bayesian, analytical and numerical. But now we have the tools to quantify our certainty around our estimators. Going forward, we will turn to hypothesis testing: what hypotheses can we reject about our data based on our estimators?

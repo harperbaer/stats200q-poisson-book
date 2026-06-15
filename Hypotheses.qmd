@@ -1,0 +1,369 @@
+---
+title: ""
+filters: 
+   - webr
+---
+
+# Hypothesis Testing: Can we reject?
+
+Thus far we have learned how to estimate a parameter and an interval of certainty around it. Now we shift to learning how to answer hypotheses. In science, we often have a null hypothesis (the boring result), and we want to know if our data is strong enough to reject that null hypothesis.
+
+For example, with our earthquake data, we could use the average number of monthly earthquakes of magnitute 4.5+ globally as the null hypothesis. There are roughly 1,400 earthquakes of this magnitude threshold per month. The area of interest (AOI) of the western contiguous U.S. is roughly 0.09% of the surface area of the earth, so at even distribution we would expect 1400\*0.0009 = 1.26 earthquakes in the AOI / month. The question to ask is:
+
+*Does the western U.S. experience higher rates of earthquakes than the global average?*
+
+Thus the hypotheses are as follows:
+
+$$
+\begin{aligned}
+H_0 &: \lambda_0 = 1.26 \\
+H_A &: \lambda_A > 1.26
+\end{aligned}
+$$
+
+We could also ask the more general question:
+
+*Does the western U.S. experience a [different]{.underline} rate of earthquakes than the global average?*
+
+Or more formally,
+
+$$
+\begin{aligned}
+H_0 &: \lambda_0 = 1.26 \\
+H_A &: \lambda_A \neq 1.26
+\end{aligned}
+$$
+
+Now we must find a way to test these hypotheses. We will test the first hypothesis with Frequentist techniques, and we will tackle the second problem first with a frequentist mindset, and then as Bayesians.
+
+## Poisson's Uniformly Most Powerful (UMP) Test
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+library(readr)
+earthquake_data <- read_csv("data/earthquakes_4.5_stats200.csv")
+
+# install.packages("lubridate")
+#install.packages("DT")
+library(DT)
+library(dplyr)
+library(lubridate)
+
+# clean csv into a data frame of 
+# year | month | # of earthquakes
+earthquake_data <- earthquake_data |>
+  mutate(month = month(ymd_hms(time)),
+         year  = year(ymd_hms(time)))
+
+month_counts <- earthquake_data |>
+  group_by(year, month) |>
+  summarise(quake_count = n(), .groups = "drop")
+
+data <- month_counts$quake_count
+
+my_data <- data
+```
+
+To answer the first hypothesis, we will rely on the Neyman-Pearson Lemma.
+
+::: {.callout-warning title="Proposition 5.1 Neyman-Pearson Lemma" icon="false"}
+To minimize the type I error ($\alpha = 0.05$) and maximize power $1-\beta$, reject $H_0$ for $\frac{f_A(x)}{f_0(x)}$ $\geq c$ where $c$ is chosen such that
+
+$$
+P_0(\frac{f_A(x)}{f_0(x)} \geq c) = 0.05
+$$
+
+where $P_0$ is the probability under the null hypothesis, $f_A$ is the likelihood under the alternative hypothesis, and $f_0$ is the likelihood under the null hypothesis. Their ratio is called (appropriately) the ***Likelihood Ratio.***
+
+For these one-way hypotheses (e.g. $H_A > H_0 \ or \ H_A < H_0$ but not both at the same time), this test is the ***Uniformly Most Powerful Test,*** which means we can rely on it for all $H_A$ in the set of alternative hypotheses (e.g. $\lambda_A = 2, \lambda_A = 3$, etc).
+:::
+
+For our Poisson dataset, we must first calculate the likelihood ratio.
+
+$$
+\frac{f_A(x)}{f_0(x)} = \frac{e^{-n\lambda_A}\lambda_A^{\sum{x_i}}}{e^{-n\lambda_0}\lambda_0^{\sum{x_i}}} = e^{-n(\lambda_A - \lambda_0)}(\frac{\lambda_A}{\lambda_0})^{\sum{x_i}} = e^{-n(\lambda_A - 1.26)}(\frac{\lambda_A}{1.26})^{\sum{x_i}}
+$$
+
+Note that the factorial terms cancel out on top and bottom.
+
+According to the Neyman-Pearson Lemma, we should reject $H_0$ for $\frac{f_A(x)}{f_0(x)}$ $\geq c$ where $c$ is chosen such that
+
+$$
+P_0(\frac{f_A(x)}{f_0(x)} \geq c) = 0.05
+$$
+
+We can take logs on the inequality since it's a monotone operation that preserves the inequality:
+
+$$
+-n(\lambda_A - 1.26) + \sum{x_i} \cdot \text{log} \ \frac{\lambda_A}{1.26} \geq \text{log}  \ c
+$$
+
+Moving terms around, we get
+
+$$
+\sum_{i=1}^n x_i \geq \frac{\log c + n(\lambda_A - 1.26)}{\log(\lambda_A/1.26)} \equiv c'
+$$
+
+(Note that the inequality remains the same direction since $\lambda_A > 1.26$ so the involved terms are positive.
+
+Thus $\sum_{i=1}^nx_i$ is a sufficient test statistic, and we should reject $H_0$ if $\sum_{i=1}^nx_i \geq c'$ . This makes sense—a larger sum indicates a higher average (i.e. that the true rate is greater than $\lambda_0$).
+
+### Finding c'
+
+Luckily for us, under $H_0$,
+
+$$
+\sum_{i=1}^nx_i \sim \text{Poisson}(n\lambda_0)
+$$
+
+so we set $c'$ to satisfy
+
+$$
+P_0(\sum{x_i} \geq c') = 0.05
+$$
+
+We can calculate this by subtracting tail probabilities from 1 for various values of $c'$ until we get close to (but just under) 0.05. For our dataset, $n = 484$.
+
+$$
+P\left(\text{Pois}(484  \cdot1.26) \geq c'\right) = 1 - \sum_{k=0}^{c'-1} \frac{e^{484  \cdot 1.26} \cdot (484  \cdot1.26)^k}{k!}
+$$
+
+Using this calculation, we get that
+
+$$
+\begin{array}{cc}
+c' & P(\text{Pois}(484*1.26) \geq c') \\
+\hline
+602 & 0.0583 \\
+603 & 0.0537 \\
+604 & 0.0493 \\
+605 & 0.0453
+\end{array}
+$$
+
+Thus we should reject the null hypothesis for $\sum{x_i} \geq 604$ 100% of the time, and reject at $\sum{x_i} \geq 605$ with a randomized boundary probability.
+
+### Applying to the data
+
+```{r}
+sum(data)
+```
+
+A quick calculation shows that for the western U.S., $\sum{x_i} = 1748$.
+
+Thus we reject the null hypothesis! This makes sense intuitively—California lies on a fault line, thus we would expect it to contribute more to the average monthly global earthquakes than any random part of the globe of similar size.
+
+![The famous San Andreas fault line runs not even three miles to the west of Stanford's campus!](images/san_andreas.jpeg){fig-align="center" width="50%"}
+
+## Poisson's Generalized Likelihood Ratio (GLR) Test
+
+Now we transition to our second hypothesis:
+
+$$
+\begin{aligned}
+H_0 &: \lambda_0 = 1.26 \\
+H_A &: \lambda_A \neq 1.26
+\end{aligned}
+$$
+
+Because this hypothesis essentially combines two unidirectional hypotheses ($\lambda_A > 1.26 \ and \ \lambda_A < 1.26$), there is no uniformly most powerful test (the two tests would work in opposing directions). Thus we instead turn to the Generalized Likelihood Ratio (GLR) Test.
+
+:::: {.callout-warning title="Proposition 5.2 Generalized Likelihood Ratio Test" icon="false"}
+<div>
+
+To minimize the type I error ($\alpha = 0.05$) and maximize power $1-\beta$, reject $H_0$ for
+
+$$
+\Lambda = \frac{\max\limits_{\theta} L_x(\theta)}{L_x(\theta_0)} = \frac{L_x(\hat{\theta}_{MLE})}{L_x(\theta_0)} \geq c
+$$
+
+where $c$ is chosen such that
+
+</div>
+
+$$
+P_0(\frac{f_A(x)}{f_0(x)} \geq c) = 0.05
+$$
+::::
+
+Unfortunately, $\Lambda$ is often difficult to calculate directly. We can give it a shot:
+
+We should reject the null when
+
+$$
+\Lambda = \frac{L_{x_1,...,x_n}(\hat{\lambda})}{L_{x_1,...,x_n}(\lambda_0)} \geq c
+$$
+
+for $\hat{\lambda} = MLE$. For i.i.d. Poisson($\lambda$) random variables, this ratio simplifies to
+
+$$
+\frac{e^{-n\hat{\lambda}}\hat{\lambda}^{\sum{x_i}}}{e^{-n\lambda_0}\lambda_0^{\sum{x_i}}} =
+\frac{e^{-n\frac{\sum{x_i}}{n}}\frac{\sum{x_i}}{n}^{\sum{x_i}}}{e^{-n\lambda_0}\lambda_0^{\sum{x_i}}}
+=
+e^{n\lambda_0-\sum{x_i}}(\frac{\sum{x_i}}{n\lambda_0})^{\sum{x_i}}
+$$
+
+However, with a $\sum{x_i}$ raised to itself in the expression, this becomes a very hard equation to simplify into a useful test statistic 😢
+
+But never fear, for we can turn to one of the.many tools in our toolkit: asymptotics!
+
+### An Asymptotic Solution: Wilk's Theorem
+
+:::: {.callout-warning title="Proposition 5.3 Wilk's Theorem" icon="false"}
+<div>
+
+For n large,
+
+$$
+2 \ \text{log} \ \Lambda \sim \chi^2_1
+$$
+
+where $\chi^2_1$ is the Chi-Squared distribution with one degree of freedom.
+
+</div>
+::::
+
+This theorem is nice because instead of rejecting for $\Lambda \geq c$, we can reject for $2 \ \text{log} \ \Lambda \geq c'$ where $c'$ is the 95% quantile of the Chi-Squared distribution.
+
+In particular, for the Poisson $\Lambda$ note that
+
+$$
+2 \ \text{log} \Lambda = 2 \ \text{log} (
+e^{n\lambda_0-\sum{x_i}}(\frac{\sum{x_i}}{n\lambda_0})^{\sum{x_i}}) = 
+2n(\bar{X} \ \text{log}(\frac{\bar{X}}{\lambda_0})\ + \lambda_0 - \bar{X})
+$$
+
+We can first calculate this value:
+
+```{r}
+lambda.0 <- 1.26
+x.bar <- mean(data)
+n <- nrow(month_counts)
+
+2*n*( x.bar * log( x.bar/lambda.0 ) + lambda.0 - x.bar )
+```
+
+And compare it to the 95% quantile of chi-squared:
+
+```{r}
+qchisq(0.95,1)
+```
+
+Since $2 \ \text{log} \ \Lambda$ is much greater than the 95% quantile of chi-squared with one degree of freedom, we reject the null hypothesis again!
+
+## Bayesian Hypothesis Testing
+
+How can we approach the hypothesis of
+
+$$
+\begin{aligned}
+H_0 &: \lambda_0 = 1.26 \\
+H_A &: \lambda_A \neq 1.26
+\end{aligned}
+$$
+
+from a Bayesian perspective? It feels relevant to first admit that this form of hypothesis testing feels "unbayesian" in nature because we are testing against a null hypothesis that our parameter is equal to a given number, rather than a distribution. However, this is an allowance Bayesians make in order to answer important hypotheses.
+
+To do so, Bayesians follow the following procedure:
+
+:::: {.callout-warning title="Proposition 5.4 Bayes' Factor Procedure" icon="false"}
+<div>
+
+1\) Assign prior probabilities to $H_A$ and $H_0$, $P(H_A)$ and $P(H_0)$
+
+2\) Assign a prior distribution to $H_A: f(\theta)$
+
+($H_0$ has $f(\theta_0)$ and is fixed, so no prior is needed)
+
+3\) Reject $H_0$ for a high ***Bayes Factor*** (usually $\geq 20$)***:***
+
+$$
+\frac{P(H_A |X)}{P(H_0|X)} = \frac{P(H_A)}{P(H_A)} * \frac{f(X|H_A)}{f(X|H_0)}
+$$
+
+Where the first term is called the ***prior odds*** and the second term is called the ***likelihood ratio*** (from frequentist testing!).
+
+This essentially ensures we reject the null when the probability of the alternate hypothesis (the numerator) is much higher than the probability of the null (denominator).
+
+</div>
+::::
+
+Let's apply this to our Poisson distribution:
+
+We first need to decide our prior odds as well as a prior distribution on $\lambda$., $f(\lambda)$. Then we can calculate the Bayes' Factor as
+
+$$
+\frac{P(H_A)}{P(H_0)} * \frac{\int_0^\infty f(\lambda)f(X_1,...,X_n| \lambda) d\lambda}{f(X_1,...,X_n| \lambda = 1.26)}
+$$
+
+Note the Law of Total Probability in use in the numerator of the Likelihood Ratio term. For this sample, we'll choose $P(H_0) = P(H_A) = 0.5$ (though it can be adjusted in the code below to see how that affects results). We will also use our usual $Gamma(\alpha =2, \beta =1)$ prior on $\lambda$.
+
+### Calculating the Integral
+
+To calculate
+
+$$
+\int_0^\infty f(\lambda)f(X_1,...,X_n| \lambda) d\lambda
+$$
+
+we will use the trick of recognizing a gamma PDF and manipulating the integral such that it equals 1:
+
+$$
+\begin{align}
+\int_0^\infty f(\lambda)f(X_1,...,X_n| \lambda) d\lambda \\ 
+&= \int_0^\infty \frac{c^a}{\Gamma(a) \prod_{i=1}^{n} x_i!} \ e^{-(c+n)\lambda} \ \lambda^{a + \sum x_i - 1}  \ d\lambda \\
+&=  \frac{c^a}{\Gamma(a) \prod_{i=1}^{n} x_i!} \ * \frac{\Gamma(a + \sum{x_i})}{(c+n)^{a + \sum{x_i}}} \int_0^\infty \frac{(c+n)^{a + \sum{x_i}}}{\Gamma(a + \sum{x_i})} \ e^{-(c+n)\lambda} \ \lambda^{a + \sum x_i - 1}  \ d\lambda  \\
+&=  \frac{\Gamma(a + \sum{x_i})}{\Gamma(a)} * (\frac{c}{c+n})^a * \frac{1}{(c+n)^{\sum{x_i}}\prod{x_i!}}
+\end{align}
+$$
+
+Yuck. And of course,
+
+$$
+f(X_1,...,X_n| \lambda = 1.26) = \frac{e^{-1.26n}1.26^{\sum{x_i}}}{\prod{x_i!}}
+$$
+
+Note that the product of factorials will cancel in the resulting likelihood ratio.
+
+Now we can plug in the data into this Bayes Factor and calculate:
+
+```{webr-r}
+
+# set parameters
+lambda.0 <- 1.26
+x.sum <- 1748
+n <- 484
+alpha <- 2
+beta <- 1
+
+# choose your prior probabilities
+# ADJUST IF YOU WANT!
+p.null <- 1/2
+p.alt <- 1/2
+
+prior.odds <- p.alt / p.null
+
+# use log likelihood to control the gamma term 
+# which blows up otherwise
+log.likelihood.ratio <- 
+  (lgamma(alpha + x.sum) - lgamma(alpha)) +
+  alpha * log(beta / (beta + n)) +
+  x.sum * log(1 / (beta + n)) -
+  (-lambda.0 * n + x.sum * log(lambda.0))
+  
+bayes.factor <- prior.odds * exp(log.likelihood.ratio)
+
+bayes.factor
+
+cat("log Bayes Factor:", log.likelihood.ratio, "\n")
+```
+
+So in this case, we far exceed the \>150 marker for very strong evidence for rejecting the null hypothesis, in line with our rejection of the null hypothesis from Frequentist hypothesis testing. This may seem like a crazy value, but since the sample mean of the data is 3.61, it makes sense that we would obviously reject a null hypothesis of 1.26.
+
+I highly encourage you to fidget with the prior probabilities— is it possible to choose probabilities such that we can't reject the null? How does that make you feel about the objectivity of Bayesian hypothesis testing?
+
+```{r}
+nrow(month_counts)
+```
