@@ -399,7 +399,7 @@ The algorithm works as follows:
 
 2\) Accept the proposal with probability
 
-::: {.callout-tip title="Definition 2.1 (Gamma Distribution)" icon="false"}
+::: {.callout-tip title="proposal probability" icon="false"}
 $$
 min\left(1, \frac{f(\alpha^{(i+1)})g(\alpha^i)}{f(\alpha^{i})g(\alpha^{(i+1)})}\right)
 $$
